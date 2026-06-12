@@ -133,3 +133,71 @@ async def test_classify_falls_back_on_query_exception():
         result = await classify(mock_splunk, {"events": [], "host": "x"})
 
     assert result["model_used"] == "claude-sonnet-4-6 (fallback)"
+
+
+# ---------------------------------------------------------------------------
+# report.py tests
+# ---------------------------------------------------------------------------
+
+SAMPLE_FINDINGS = {
+    "alert": "53 failed logins from 185.220.101.45 on host web-prod-01 in 4 minutes",
+    "timestamp": "2026-06-12T09:00:00Z",
+    "host_profile": {
+        "host": "web-prod-01",
+        "os": "Windows Server 2019",
+        "sourcetypes": ["WinEventLog:Security"]
+    },
+    "events": [
+        {"EventCode": 4625, "Source_Network_Address": "185.220.101.45", "_time": "2026-06-12T08:58:00Z"}
+    ],
+    "timeline": [
+        "2026-06-12T08:58:00Z -- EventCode 4625 from 185.220.101.45",
+        "2026-06-12T09:01:59Z -- EventCode 4625 from 185.220.101.45 (53rd)"
+    ],
+    "classification": {
+        "severity": "High",
+        "attack_category": "Brute Force",
+        "confidence": 87,
+        "summary": "Multiple failed logins from a single external IP detected in a short window.",
+        "model_used": "foundation-sec-1.1"
+    },
+    "recommendations": [
+        "Block IP 185.220.101.45 at the perimeter firewall",
+        "Check for any successful logins from the same IP",
+        "Review and tighten account lockout policy",
+        "Rotate credentials for accounts targeted"
+    ],
+    "queries_run": [
+        "index=wineventlog host=web-prod-01 | head 100",
+        "index=wineventlog EventCode=4625 | stats count by Source_Network_Address"
+    ],
+    "summary": "Investigation complete. High severity brute force detected."
+}
+
+
+def test_report_contains_key_fields(tmp_path):
+    from report import render
+    out = str(tmp_path / "report.html")
+    html = render(SAMPLE_FINDINGS, out)
+    assert "High" in html
+    assert "Brute Force" in html
+    assert "185.220.101.45" in html
+    assert "foundation-sec-1.1" in html
+    assert "87%" in html
+
+
+def test_report_writes_valid_html(tmp_path):
+    from report import render
+    out = str(tmp_path / "report.html")
+    render(SAMPLE_FINDINGS, out)
+    content = open(out).read()
+    assert content.startswith("<!DOCTYPE html>")
+    assert content.count("<html") == 1
+    assert "</html>" in content
+
+
+def test_report_creates_parent_dir(tmp_path):
+    from report import render
+    out = str(tmp_path / "nested" / "dir" / "report.html")
+    render(SAMPLE_FINDINGS, out)
+    assert open(out).read().startswith("<!DOCTYPE html>")
