@@ -201,3 +201,54 @@ def test_report_creates_parent_dir(tmp_path):
     out = str(tmp_path / "nested" / "dir" / "report.html")
     render(SAMPLE_FINDINGS, out)
     assert open(out).read().startswith("<!DOCTYPE html>")
+
+
+# ---------------------------------------------------------------------------
+# triage.py tests
+# ---------------------------------------------------------------------------
+
+async def test_agent_loop_dispatches_tool_and_returns_findings():
+    alert = "5 failed logins from 1.2.3.4 on host test-host in 1 minute"
+    classification = {
+        "severity": "Low", "attack_category": "Brute Force",
+        "confidence": 65, "summary": "Low-volume failed logins.",
+        "model_used": "foundation-sec-1.1"
+    }
+
+    mock_splunk = AsyncMock()
+    mock_splunk.get_metadata = AsyncMock(
+        return_value={"host": "test-host", "os": "Linux", "sourcetypes": ["syslog"]}
+    )
+    mock_splunk.run_query = AsyncMock(return_value=[])
+
+    tool_block = MagicMock()
+    tool_block.type = "tool_use"
+    tool_block.name = "splunk_get_metadata"
+    tool_block.id = "tu_001"
+    tool_block.input = {"host": "test-host"}
+
+    end_block = MagicMock()
+    end_block.type = "text"
+    end_block.text = "Investigation complete. Low severity brute force detected."
+
+    resp1 = MagicMock()
+    resp1.stop_reason = "tool_use"
+    resp1.content = [tool_block]
+
+    resp2 = MagicMock()
+    resp2.stop_reason = "end_turn"
+    resp2.content = [end_block]
+
+    with patch("triage.SplunkClient", return_value=mock_splunk), \
+         patch("triage.classify", return_value=classification), \
+         patch("triage.anthropic.Anthropic") as mock_ant:
+        mock_ant.return_value.messages.create.side_effect = [resp1, resp2]
+
+        from triage import run_triage
+        findings = await run_triage(alert)
+
+    assert findings["alert"] == alert
+    assert findings["classification"]["severity"] == "Low"
+    assert findings["host_profile"]["host"] == "test-host"
+    assert "timestamp" in findings
+    assert isinstance(findings["recommendations"], list)
