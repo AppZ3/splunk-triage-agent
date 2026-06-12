@@ -74,3 +74,62 @@ async def test_generate_spl_returns_string(mock_session):
         result = await client.generate_spl("count failed logins by source IP")
 
     assert "EventCode" in result or isinstance(result, str)
+
+
+# ---------------------------------------------------------------------------
+# foundation_sec tests
+# ---------------------------------------------------------------------------
+
+async def test_classify_parses_foundation_sec_response():
+    mock_splunk = AsyncMock()
+    mock_splunk.run_query = AsyncMock(return_value=[{
+        "genaigenerate_response": (
+            '{"severity": "High", "attack_category": "Brute Force",'
+            ' "confidence": 87, "summary": "Multiple failed logins detected."}'
+        )
+    }])
+
+    from foundation_sec import classify
+    result = await classify(mock_splunk, {"events": [{"EventCode": 4625}], "host": "web-prod-01"})
+
+    assert result["severity"] == "High"
+    assert result["attack_category"] == "Brute Force"
+    assert result["confidence"] == 87
+    assert result["model_used"] == "foundation-sec-1.1"
+
+
+async def test_classify_falls_back_to_claude_on_empty_response():
+    mock_splunk = AsyncMock()
+    mock_splunk.run_query = AsyncMock(return_value=[{"genaigenerate_response": ""}])
+
+    with patch("foundation_sec.anthropic.Anthropic") as mock_ant:
+        mock_resp = MagicMock()
+        mock_resp.content = [MagicMock(
+            text='{"severity": "Medium", "attack_category": "Unknown",'
+                 ' "confidence": 60, "summary": "Fallback classification."}'
+        )]
+        mock_ant.return_value.messages.create.return_value = mock_resp
+
+        from foundation_sec import classify
+        result = await classify(mock_splunk, {"events": [], "host": "web-prod-01"})
+
+    assert result["model_used"] == "claude-sonnet-4-6 (fallback)"
+    assert result["severity"] == "Medium"
+
+
+async def test_classify_falls_back_on_query_exception():
+    mock_splunk = AsyncMock()
+    mock_splunk.run_query = AsyncMock(side_effect=Exception("MCP timeout"))
+
+    with patch("foundation_sec.anthropic.Anthropic") as mock_ant:
+        mock_resp = MagicMock()
+        mock_resp.content = [MagicMock(
+            text='{"severity": "Low", "attack_category": "Unknown",'
+                 ' "confidence": 50, "summary": "Could not reach Foundation-sec."}'
+        )]
+        mock_ant.return_value.messages.create.return_value = mock_resp
+
+        from foundation_sec import classify
+        result = await classify(mock_splunk, {"events": [], "host": "x"})
+
+    assert result["model_used"] == "claude-sonnet-4-6 (fallback)"
