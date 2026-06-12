@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Incident Report -- High Severity</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 900px; margin: 40px auto; padding: 0 20px; color: #1a1a1a; }
+  h1 { font-size: 1.4em; margin-bottom: 4px; }
+  h2 { font-size: 1.05em; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-top: 28px; }
+  .badge { display: inline-block; padding: 4px 14px; border-radius: 4px; font-weight: bold; font-size: 0.9em; }
+  .Critical { background: #fee2e2; color: #991b1b; }
+  .High { background: #fef3c7; color: #92400e; }
+  .Medium { background: #e0f2fe; color: #075985; }
+  .Low { background: #dcfce7; color: #166534; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85em; margin-top: 8px; }
+  td, th { padding: 6px 10px; border: 1px solid #e5e7eb; text-align: left; }
+  th { background: #f9fafb; font-weight: 600; width: 160px; }
+  pre { background: #f3f4f6; padding: 10px 14px; border-radius: 4px; font-size: 0.8em; overflow-x: auto; margin: 4px 0; }
+  .meta { color: #6b7280; font-size: 0.85em; }
+  ul { padding-left: 20px; margin: 8px 0; }
+  li { margin: 5px 0; }
+  hr { border: none; border-top: 1px solid #e5e7eb; margin: 32px 0 16px; }
+</style>
+</head>
+<body>
+
+<h1>Incident Report</h1>
+<p class="meta">Generated: 2026-06-12T09:00:00Z</p>
+<p><strong>Alert:</strong> 53 failed logins from 185.220.101.45 on host web-prod-01 in 4 minutes</p>
+<p><span class="badge High">High</span></p>
+
+<h2>Host Profile</h2>
+<table>
+  <tr><th>Host</th><td>web-prod-01</td></tr>
+  <tr><th>OS</th><td>Windows Server 2019</td></tr>
+  <tr><th>Sourcetypes</th><td>WinEventLog:Security</td></tr>
+</table>
+
+<h2>Classification</h2>
+<table>
+  <tr><th>Attack Category</th><td>Brute Force</td></tr>
+  <tr><th>Confidence</th><td>87%</td></tr>
+  <tr><th>Classified by</th><td>foundation-sec-1.1</td></tr>
+</table>
+<p>Multiple failed logins from a single external IP detected in a short window.</p>
+
+<h2>Evidence Timeline</h2>
+<ul>
+  
+  <li>2026-06-12T08:58:00Z -- EventCode 4625 from 185.220.101.45</li>
+  
+  <li>2026-06-12T09:01:59Z -- EventCode 4625 from 185.220.101.45 (53rd)</li>
+  
+</ul>
+
+<h2>Recommended Actions</h2>
+<ul>
+  
+  <li>Block IP 185.220.101.45 at the perimeter firewall</li>
+  
+  <li>Check for any successful logins from the same IP</li>
+  
+  <li>Review and tighten account lockout policy</li>
+  
+  <li>Rotate credentials for accounts targeted</li>
+  
+</ul>
+
+<h2>Investigation Trace</h2>
+
+<pre>index=wineventlog host=web-prod-01 | head 100</pre>
+
+<pre>index=wineventlog EventCode=4625 | stats count by Source_Network_Address</pre>
+
+
+<hr>
+<p class="meta">SentinelAgent -- Autonomous alert triage powered by Splunk MCP + foundation-sec-1.1</p>
+
+</body>
+</html>
